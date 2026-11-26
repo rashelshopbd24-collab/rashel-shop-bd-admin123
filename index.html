@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RASHEL SHOP BD | Admin Panel</title>
+<style>
+:root{--navy:#102b50;--blue:#1765ad;--bg:#f3f6fb;--line:#dce4ef}
+*{box-sizing:border-box}body{margin:0;font:15px Arial,sans-serif;background:var(--bg);color:#172338}
+header{background:var(--navy);color:white;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:1100px;margin:22px auto;padding:0 14px}.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+h2{margin:0 0 14px;color:var(--navy);font-size:19px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button,.btn{border:0;border-radius:7px;padding:10px 14px;background:var(--blue);color:white;cursor:pointer}
+button.secondary{background:#64748b}button.danger{background:#c0392b}
+input,textarea,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px;margin:5px 0 12px;font:inherit}
+textarea{min-height:85px}label{font-weight:600;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.hidden{display:none!important}.item{border:1px solid var(--line);padding:12px;border-radius:9px;margin:8px 0}
+.item img{width:90px;height:75px;object-fit:cover;border-radius:6px;float:right}
+small,.muted{color:#64748b}.status{font-weight:bold}.actions{display:flex;gap:7px;flex-wrap:wrap}
+#login{max-width:420px;margin:8vh auto}.notice{background:#fff7db;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<header><strong>RASHEL SHOP BD — ADMIN</strong><button id="logout" class="secondary hidden">Sign out</button></header>
+<main>
+<section id="login" class="panel">
+<h2>Admin Sign In</h2><label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<button id="signIn">Sign in</button><p id="loginMsg" class="muted"></p>
+</section>
+<section id="app" class="hidden">
+<div class="panel"><h2>Dashboard</h2><div class="grid"><div><b id="productCount">0</b><br><small>Products</small></div><div><b id="orderCount">0</b><br><small>Orders</small></div><div><b id="pendingCount">0</b><br><small>Pending Orders</small></div></div></div>
+<div class="tabs">
+<button data-tab="products">Products</button><button data-tab="orders">Orders</button><button data-tab="ads">Advertisements</button><button data-tab="banners">Hero Banners</button><button data-tab="settings">Settings</button>
+</div>
+<section id="products" class="panel tab">
+<h2>Products</h2><div class="grid">
+<div><label>Product Name</label><input id="pName">
+<label>Category</label><input id="pCategory" placeholder="e.g. Sandals">
+<label>Price (BDT)</label><input id="pPrice" type="number">
+<label>Main Image URL</label><input id="pImage" placeholder="https://...">
+<label>Gallery Image URLs (one URL per line)</label><textarea id="pGallery"></textarea></div>
+<div><label>Description</label><textarea id="pDescription"></textarea>
+<label>Visibility</label><select id="pVisibility"><option value="public">Public</option><option value="private">Private</option></select>
+<label>Stock / Note</label><input id="pStock">
+<label>Sort Order</label><input id="pSort" type="number" value="0">
+<button id="saveProduct">Save Product</button><button id="clearProduct" class="secondary">Clear</button><input id="editId" type="hidden"></div>
+</div><hr><div id="productList"></div>
+</section>
+<section id="orders" class="panel tab hidden"><h2>Orders</h2><div id="orderList"></div></section>
+<section id="ads" class="panel tab hidden"><h2>Advertisements</h2><p class="muted">Paste your ad code into a slot. Leave empty to hide it.</p>
+<div class="grid" id="adFields"></div><button id="saveAds">Save Ad Slots</button></section>
+<section id="banners" class="panel tab hidden"><h2>Hero Banners</h2><label>Banner Image URL</label><input id="bannerUrl"><label>Banner Link (optional)</label><input id="bannerLink"><label>Alt Text</label><input id="bannerAlt"><button id="addBanner">Add Banner</button><div id="bannerList"></div></section>
+<section id="settings" class="panel tab hidden"><h2>Website Settings</h2><div class="grid" id="settingFields"></div><button id="saveSettings">Save Settings</button></section>
+</section>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDocs,getDoc,setDoc,addDoc,updateDoc,deleteDoc,query,orderBy,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* Replace the values below with your Firebase Web App configuration. */
+const firebaseConfig = {
+  apiKey:"PASTE_API_KEY", authDomain:"rashel-shop-bd-d5706.firebaseapp.com",
+  projectId:"rashel-shop-bd-d5706", storageBucket:"rashel-shop-bd-d5706.appspot.com",
+  messagingSenderId:"PASTE_MESSAGING_SENDER_ID", appId:"PASTE_APP_ID"
+};
+const ADMIN_UID="B3QPpZ5ITIXVWm71CmtrWERbpRA2";
+const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let products=[],orders=[],settings={};
+const adKeys=["top","middle","bottom","extra1","extra2"];
+const settingKeys=["about","factoryDetails","phone","whatsapp","bkash","nagad","facebook","tiktok","youtube","instagram","website","currency","orderNote"];
+function showApp(ok){$("login").classList.toggle("hidden",ok);$("app").classList.toggle("hidden",!ok);$("logout").classList.toggle("hidden",!ok)}
+onAuthStateChanged(auth,async user=>{if(!user){showApp(false);return} if(user.uid!==ADMIN_UID){await signOut(auth);$("loginMsg").textContent="Access denied: this account is not an administrator.";return} showApp(true);await refreshAll()});
+$("signIn").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);$("loginMsg").textContent=""}catch(e){$("loginMsg").textContent=e.message}};
+$("logout").onclick=()=>signOut(auth);
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.add("hidden"));$(b.dataset.tab).classList.remove("hidden")});
+async function refreshAll(){await Promise.all([loadProducts(),loadOrders(),loadSettings(),loadAds(),loadBanners()])}
+async function loadProducts(){const s=await getDocs(collection(db,"products"));products=s.docs.map(d=>({id:d.id,...d.data()}));$("productCount").textContent=products.length;$("productList").innerHTML=products.map(p=>`<div class="item">${p.image?`<img src="${esc(p.image)}">`:""}<b>${esc(p.name||"Untitled")}</b> · ${esc(p.category||"Uncategorised")}<br><small>${esc(p.visibility||"public")} · ${Number(p.price||0)} BDT</small><div class="actions"><button data-edit="${p.id}">Edit</button><button class="danger" data-del="${p.id}">Delete</button></div></div>`).join("");$("productList").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editProduct(products.find(p=>p.id===b.dataset.edit)));$("productList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>removeProduct(b.dataset.del))}
+function editProduct(p){$("editId").value=p.id;$("pName").value=p.name||"";$("pCategory").value=p.category||"";$("pPrice").value=p.price||"";$("pImage").value=p.image||"";$("pGallery").value=(p.gallery||[]).join("\n");$("pDescription").value=p.description||"";$("pVisibility").value=p.visibility||"public";$("pStock").value=p.stock||"";$("pSort").value=p.sortOrder||0;window.scrollTo({top:0,behavior:"smooth"})}
+$("clearProduct").onclick=()=>{["editId","pName","pCategory","pPrice","pImage","pGallery","pDescription","pStock"].forEach(id=>$(id).value="");$("pVisibility").value="public";$("pSort").value=0};
+$("saveProduct").onclick=async()=>{const id=$("editId").value;const data={name:$("pName").value.trim(),category:$("pCategory").value.trim(),price:Number($("pPrice").value||0),image:$("pImage").value.trim(),gallery:$("pGallery").value.split("\n").map(x=>x.trim()).filter(Boolean),description:$("pDescription").value.trim(),visibility:$("pVisibility").value,stock:$("pStock").value.trim(),sortOrder:Number($("pSort").value||0),updatedAt:serverTimestamp()};if(!data.name){alert("Enter product name");return}if(id)await updateDoc(doc(db,"products",id),data);else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data)}$("clearProduct").click();await loadProducts()};
+async function removeProduct(id){if(confirm("Delete this product?")){await deleteDoc(doc(db,"products",id));await loadProducts()}}
+async function loadOrders(){const s=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));orders=s.docs.map(d=>({id:d.id,...d.data()}));$("orderCount").textContent=orders.length;$("pendingCount").textContent=orders.filter(o=>(o.status||"pending")==="pending").length;$("orderList").innerHTML=orders.map(o=>`<div class="item"><b>${esc(o.productName||o.product||"Order")}</b> · <span class="status">${esc(o.status||"pending")}</span><br>${esc(o.customerName||"")} · ${esc(o.phone||"")}<br>${esc(o.address||"")}<br>Qty: ${esc(o.quantity||"")} · ${esc(o.color||"")}<div class="actions"><button data-status="confirmed" data-id="${o.id}">Confirm</button><button class="danger" data-status="rejected" data-id="${o.id}">Reject</button></div></div>`).join("");$("orderList").querySelectorAll("[data-status]").forEach(b=>b.onclick=async()=>{await updateDoc(doc(db,"orders",b.dataset.id),{status:b.dataset.status,reviewedAt:serverTimestamp()});await loadOrders()})}
+$("adFields").innerHTML=adKeys.map(k=>`<div><label>${k.toUpperCase()} AD SLOT</label><textarea id="ad_${k}" placeholder="Paste ad code here"></textarea></div>`).join("");
+async function loadAds(){const s=await getDoc(doc(db,"settings","ads"));const d=s.exists()?s.data():{};adKeys.forEach(k=>$("ad_"+k).value=d[k]||"")}
+$("saveAds").onclick=async()=>{const d={};adKeys.forEach(k=>d[k]=$("ad_"+k).value);await setDoc(doc(db,"settings","ads"),d,{merge:true});alert("Ad slots saved")};
+$("settingFields").innerHTML=settingKeys.map(k=>`<div><label>${k.replace(/[A-Z]/g,x=>" "+x).toUpperCase()}</label><textarea id="set_${k}" ${["phone","whatsapp","bkash","nagad","facebook","tiktok","youtube","instagram","website"].includes(k)?'rows="2"':""}></textarea></div>`).join("");
+async function loadSettings(){const s=await getDoc(doc(db,"settings","general"));settings=s.exists()?s.data():{};settingKeys.forEach(k=>$("set_"+k).value=settings[k]||"")}
+$("saveSettings").onclick=async()=>{const d={};settingKeys.forEach(k=>d[k]=$("set_"+k).value);await setDoc(doc(db,"settings","general"),d,{merge:true});alert("Settings saved")};
+async function loadBanners(){const s=await getDoc(doc(db,"settings","banners"));const arr=s.exists()?(s.data().items||[]):[];$("bannerList").innerHTML=arr.map((b,i)=>`<div class="item"><img src="${esc(b.image)}"><b>${esc(b.alt||"Banner")}</b><button class="danger" data-banner="${i}">Delete</button></div>`).join("");$("bannerList").querySelectorAll("[data-banner]").forEach(b=>b.onclick=async()=>{arr.splice(Number(b.dataset.banner),1);await setDoc(doc(db,"settings","banners"),{items:arr});await loadBanners()})}
+$("addBanner").onclick=async()=>{const s=await getDoc(doc(db,"settings","banners"));const arr=s.exists()?(s.data().items||[]):[];if(!$("bannerUrl").value.trim())return alert("Enter banner image URL");arr.push({image:$("bannerUrl").value.trim(),link:$("bannerLink").value.trim(),alt:$("bannerAlt").value.trim()});await setDoc(doc(db,"settings","banners"),{items:arr});$("bannerUrl").value=$("bannerLink").value=$("bannerAlt").value="";await loadBanners()};
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+</script>
+</body></html>
